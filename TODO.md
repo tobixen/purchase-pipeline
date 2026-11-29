@@ -81,7 +81,8 @@ consumer side, which is this project:
 * it writes `~/regnskap/lidl-history.jsonl` now, while `shop-import --receipt`
   still reads shopping-analyzer's `~/regnskap/lidl_receipts.json`. Both are
   produced by the same run, but `shop-import --help` and the workflow guide only
-  mention the latter, so which file is which is easy to get wrong.
+  mention the latter, so which file is which is easy to get wrong. (Since 2026-11-29
+  `shop-import --help` names both and says which one it reads.)
 * trips selected by `--date` worked correctly for two same-chain, different-branch
   visits.
 
@@ -152,11 +153,12 @@ so this overlaps with "derive the Billa branch key from the receipt" above; it i
 the same feature seen from the other end. Until then, `shop-import` could at
 least warn that the shop it wrote will not resolve against the cache.
 
-## `shop-import --help` does not document the hand-transcribed receipt format
+## DONE 2026-11-29: `shop-import --help` documents the hand-transcribed receipt format
 
 Found 2026-09-24. The shape that works is `{date, shop, currency, total,
-items[{name, price, quantity, unit?, unit_price?}]}`, and today the only way to
-learn it is to read the code or an earlier session's JSON.
+items[{name, price, quantity, unit?, unit_price?}]}`, and the only way to learn
+it was to read the code or an earlier session's JSON. `--help` now shows an
+example and every key, and says which of the two Lidl files is the input.
 
 ## `openprices-publish --only` silently ignores codes that match nothing
 

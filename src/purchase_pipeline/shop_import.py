@@ -86,6 +86,52 @@ _OPENPRICES_DISCOUNT_TYPE = {
 
 Searcher = Callable[..., list[dict[str, Any]]]
 
+#: A hand-transcribed receipt, shown in ``--help``; the tests check that it
+#: parses and balances.
+EXAMPLE_RECEIPT_JSON = """\
+    {"date": "2026-07-24", "shop": "Billa Sozopol", "currency": "EUR", "total": "7,29",
+     "items": [
+      {"name": "ХЛЯБ ДОБРУДЖА", "price": "1,29"},
+      {"name": "БИРА 0,5Л", "quantity": 3, "unit_price": "1,15", "price": "3,45"},
+      {"name": "ДОМАТИ", "quantity": "0,732", "unit": "kg", "unit_price": "3,49", "price": "2,55"}
+     ]}"""
+
+INPUT_FORMATS = f"""\
+receipt input (--receipt):
+  A JSON file holding one receipt object, or a list of them.  From a list,
+  --date / --receipt-id pick one (default: the newest by purchase date); a
+  single object is imported whatever they say.
+
+  Lidl: ~/regnskap/lidl_receipts.json (the default), shopping-analyzer's
+  raw receipts, refreshed by `lidl-history --fetch` from order-scrapers.  The
+  same run also writes ~/regnskap/lidl-history.jsonl: that is order-scrapers'
+  own normalised history, *not* an input here; it lacks the per-line
+  discounts and net totals.
+
+  Hand-transcribed, for any other shop (run `receipt-formats SHOP` first):
+
+{EXAMPLE_RECEIPT_JSON}
+
+    date        YYYY-MM-DD (Lidl's YYYY.MM.DD also works)
+    shop        wins over --shop
+    currency    default EUR
+    total       the printed total; consumers refuse the staging file
+                unless the line totals sum to it
+    items[]     one per receipt line:
+      name        the till string, exactly as printed
+      quantity    default 1; kilograms for weighed goods
+      unit        default pcs, or kg when the name ends in "{_KG_SUFFIX}"
+      unit_price  when given, `price` is the printed line total
+      price       without unit_price: the unit price, and the line total
+                  is price * quantity
+      net_total, discounts
+                  optional per-line discount, as in the Lidl file
+
+  Numbers may be JSON numbers or strings with a decimal comma.  Other keys
+  are ignored: a weighed line written as `mass: 1732g` loses its weight, so
+  put it in quantity (in kg) with unit kg.
+"""
+
 
 def openprices_discount_type(discount_type: str | None) -> str:
     """Open Prices ``discount_type`` for a parser discount ``type`` (default SALE)."""
@@ -372,12 +418,14 @@ def dump_yaml(staging: dict[str, Any]) -> str:
 
 
 def main() -> None:  # pragma: no cover - thin CLI wiring
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog=INPUT_FORMATS, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "--receipt",
         type=Path,
         default=DEFAULT_RECEIPTS,
-        help="Path to lidl_receipts.json (newest receipt by purchase date is used)",
+        help="Receipt JSON: lidl_receipts.json or a hand-transcribed receipt (see below)",
     )
     parser.add_argument("--receipt-id", default=None, help="Import the receipt with this id instead of the newest")
     parser.add_argument("--date", default=None, help="Import the receipt purchased on this date (YYYY-MM-DD)")

@@ -103,7 +103,9 @@ has more than one visit, suffix the file with the shop, e.g.
 `shopping-YYYY-MM-DD-lidl.yaml`; the importer rejects a multi-shop file.
 
 Receipt source: a JSON file from a receipt parser, or OCR/read a photographed
-receipt into the same shape (`date, shop, total, items[name,price,quantity]`).
+receipt into the same shape (`date, shop, currency, total, items[name, price,
+quantity, unit, unit_price]`; `shop-import --help` has an example and what each
+key means — with `unit_price` given, `price` is the line total).
 For Lidl that file is `$RECEIPTS` (`~/regnskap/lidl_receipts.json`), filled by
 **order-scrapers'** `lidl-history --fetch`, which drives the shopping-analyzer
 downloader against Lidl's ticket API. It merges rather than replaces: new trips

@@ -514,3 +514,37 @@ class TestSelectReceipt:
     def test_empty_list_raises(self):
         with pytest.raises(ValueError):
             select_receipt([])
+
+
+class TestHelp:
+    """``shop-import --help`` documents its inputs, not just its flags."""
+
+    @pytest.fixture
+    def help_text(self, monkeypatch, capsys):
+        from purchase_pipeline import shop_import
+
+        monkeypatch.setattr("sys.argv", ["shop-import", "--help"])
+        with pytest.raises(SystemExit):
+            shop_import.main()
+        return capsys.readouterr().out
+
+    def test_names_both_lidl_files_and_which_one_is_read(self, help_text):
+        assert "lidl_receipts.json" in help_text
+        assert "lidl-history.jsonl" in help_text
+        assert "lidl-history --fetch" in help_text
+
+    def test_documents_the_hand_transcribed_keys(self, help_text):
+        for key in ("date", "shop", "currency", "total", "items", "quantity", "unit_price"):
+            assert key in help_text
+
+    def test_example_receipt_parses_and_balances(self, help_text):
+        import json
+
+        from purchase_pipeline.shop_import import EXAMPLE_RECEIPT_JSON
+
+        assert EXAMPLE_RECEIPT_JSON in help_text
+        staging = parse_lidl_receipt(json.loads(EXAMPLE_RECEIPT_JSON))
+        assert round(sum(i["line_total"] for i in staging["items"]), 2) == staging["receipt_total"]
+        weighed = [i for i in staging["items"] if i["unit"] == "kg"]
+        assert weighed
+        assert weighed[0]["qty"] < 1
