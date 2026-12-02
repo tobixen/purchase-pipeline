@@ -6,6 +6,8 @@ EAN candidates via an injectable searcher). Matching and best-before reading are
 left to a later AI review step that edits the staging file.
 """
 
+import re
+
 import pytest
 
 from purchase_pipeline.shop_import import (
@@ -528,14 +530,49 @@ class TestHelp:
             shop_import.main()
         return capsys.readouterr().out
 
+    @staticmethod
+    def _flat(text: str) -> str:
+        return " ".join(text.split())
+
     def test_names_both_lidl_files_and_which_one_is_read(self, help_text):
-        assert "lidl_receipts.json" in help_text
-        assert "lidl-history.jsonl" in help_text
-        assert "lidl-history --fetch" in help_text
+        flat = self._flat(help_text)
+        assert "lidl-history --fetch" in flat
+        # The raw receipts file is the input; the JSONL history is not.
+        assert "~/regnskap/lidl_receipts.json (the default)" in flat
+        assert re.search(r"lidl-history\.jsonl: [^.]*\*not\* an input", flat)
+
+    def test_says_the_fetch_target_depends_on_order_scrapers_config(self, help_text):
+        # order-scrapers writes to its own default directory unless told otherwise.
+        flat = self._flat(help_text)
+        assert "[lidl] input" in flat
+        assert "~/.config/order-scrapers/config.toml" in flat
 
     def test_documents_the_hand_transcribed_keys(self, help_text):
-        for key in ("date", "shop", "currency", "total", "items", "quantity", "unit_price"):
-            assert key in help_text
+        # Key-table rows: an indented bare key (or "a, b" pair), then either two
+        # or more spaces and its description, or the end of the line.  The
+        # example JSON's keys are quoted and never match.
+        rows = re.findall(r"^ {4,}([a-z_]+(?:\[\])?(?:, [a-z_]+)*)(?: {2,}\S|$)", help_text, re.MULTILINE)
+        keys = {k for row in rows for k in row.split(", ")}
+        for key in (
+            "date",
+            "shop",
+            "currency",
+            "total",
+            "items[]",
+            "quantity",
+            "unit",
+            "unit_price",
+            "price",
+            "line_total",
+        ):
+            assert key in keys, key
+
+    def test_does_not_claim_other_keys_are_ignored(self, help_text):
+        # The Lidl header keys are read from a hand-written receipt too.
+        flat = self._flat(help_text)
+        assert "Other keys are ignored" not in flat
+        for key in ("store", "source", "purchase_date", "total_price", "discount_total"):
+            assert key in flat, key
 
     def test_example_receipt_parses_and_balances(self, help_text):
         import json

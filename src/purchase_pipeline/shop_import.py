@@ -103,10 +103,13 @@ receipt input (--receipt):
   single object is imported whatever they say.
 
   Lidl: ~/regnskap/lidl_receipts.json (the default), shopping-analyzer's
-  raw receipts, refreshed by `lidl-history --fetch` from order-scrapers.  The
-  same run also writes ~/regnskap/lidl-history.jsonl: that is order-scrapers'
-  own normalised history, *not* an input here; it lacks the per-line
-  discounts and net totals.
+  raw receipts, refreshed by `lidl-history --fetch` from order-scrapers --
+  but only to this path when `[lidl] input` in
+  ~/.config/order-scrapers/config.toml points here; order-scrapers' own
+  default is under ~/shopping-analyzer/.  The same run also writes
+  ~/regnskap/lidl-history.jsonl: that is order-scrapers' own normalised
+  history, *not* an input here; it lacks the per-line discounts and net
+  totals.
 
   Hand-transcribed, for any other shop (run `receipt-formats SHOP` first):
 
@@ -122,14 +125,18 @@ receipt input (--receipt):
       quantity    default 1; kilograms for weighed goods
       unit        default pcs, or kg when the name ends in "{_KG_SUFFIX}"
       unit_price  when given, `price` is the printed line total
-      price       without unit_price: the unit price, and the line total
-                  is price * quantity
+      price       without unit_price: the unit price
+      line_total  without unit_price: the printed (gross) line total;
+                  default price * quantity
       net_total, discounts
                   optional per-line discount, as in the Lidl file
 
-  Numbers may be JSON numbers or strings with a decimal comma.  Other keys
-  are ignored: a weighed line written as `mass: 1732g` loses its weight, so
-  put it in quantity (in kg) with unit kg.
+  The Lidl file's header keys work here too: purchase_date, store, source,
+  total_price (net), total_price_gross and discount_total.
+
+  Numbers may be JSON numbers or strings with a decimal comma.  Keys not
+  listed are ignored: a weighed line written as `mass: 1732g` loses its
+  weight, so put it in quantity (in kg) with unit kg.
 """
 
 
