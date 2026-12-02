@@ -116,8 +116,17 @@ def staging_item_to_kwargs(
     # "<total>/<count>" — 3 peppers weighing 543 g → "qty:3 mass:543g/3".
     # Uniform packages are written per unit — 2 × 200 ml → "qty:2 volume:200ml"
     # — falling back to the divisor form only when the total doesn't divide
-    # cleanly.  A single piece keeps the bare total.
-    weighed = (item.get("price_unit") or "").lower() in _MASS_UNITS | _VOLUME_UNITS
+    # cleanly.  A single piece keeps the bare total.  Per-piece-priced produce
+    # weighed at home (3 avocados at EUR/pcs, 600 g on the kitchen scale) is just
+    # as non-uniform, but nothing on the line says so: ``measured_total: true``
+    # does, so "600g/3" is not turned into a 200 g avocado nobody measured.
+    # Only a real YAML boolean counts: a quoted "false" is truthy.
+    measured_total = item.get("measured_total")
+    if measured_total is None:
+        measured_total = False
+    if not isinstance(measured_total, bool):
+        raise ValueError(f"measured_total must be true or false, not {measured_total!r}")
+    weighed = measured_total or (item.get("price_unit") or "").lower() in _MASS_UNITS | _VOLUME_UNITS
 
     def _per_count(total: str) -> str:
         if not out_qty or out_qty == "1":

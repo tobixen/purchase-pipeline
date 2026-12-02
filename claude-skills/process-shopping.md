@@ -185,7 +185,10 @@ slugs, and don't hand-roll `curl` calls to `/api/lookup/`. Watch mistranslated r
 (single piece → bare `mass:543g`). The `total/count` form is only for weighed,
 non-uniform produce; packaged multi-buys also put the **total** in the staging
 file (2×200 ml mayo → `qty: 2`, `volume: 400ml`), but the importer divides it
-out and writes the per-unit size (`qty:2 volume:200ml`). **Ask the user for the count**
+out and writes the per-unit size (`qty:2 volume:200ml`). Produce priced **per
+piece** but weighed at home (3 avocados, 600 g on the kitchen scale) has no
+`price_unit: kg` to say it is non-uniform, so add `measured_total: true` to keep
+`mass:600g/3`. **Ask the user for the count**
 when it isn't obvious from the receipt.
 
 **tingbok cross-check (gate — the user MUST respond to these before you proceed):**
@@ -519,8 +522,9 @@ This skill and the scripts are quite fresh.  For each run, try to pinpoint probl
     without the caller passing them each run. Mild win; only pursue if the path-passing
     keeps biting.
 * Quantity vs mass — **mostly resolved** by the Stage-2 "Quantities — count, not weight"
-  section (qty = piece count; total weight in `mass:`; per-kg price with `price_unit: kg`;
-  packaged multi-buys are written per unit; ask the user for the count). Remaining:
+  section (qty = piece count; total weight in `mass:`; per-kg price with `price_unit: kg`,
+  or `measured_total: true` for per-piece produce weighed at home; packaged multi-buys
+  are written per unit; ask the user for the count). Remaining:
   * The "rename ledger `qty`→`purchase-qty`" idea is **not** worth doing: the importer
     already distinguishes `mass`/`volume` from the count, so it would be churn.
 * Ad-hoc EAN lookup (2026-07-02) — **done**: `inventory-md ean EAN -d DIR`.

@@ -386,3 +386,35 @@ def test_import_staging_shop_prefixes_instore_ean(md_path: Path):
     import_staging(staging, md_path, commit=True)
     text = md_path.read_text(encoding="utf-8")
     assert "EAN:lidl-20404741" in text
+
+
+def test_kwargs_per_piece_produce_weighed_at_home_keeps_divisor():
+    # 3 avocados sold per piece, the 600 g weighed at home: nobody measured a
+    # 200 g avocado, so the measured total stays "600g/3" rather than being
+    # divided into a fake per-unit size.
+    item = {
+        "category": "avocado",
+        "qty": 3,
+        "unit": "pcs",
+        "mass": "600g",
+        "price": 0.89,
+        "measured_total": True,
+    }
+    kw = staging_item_to_kwargs(item, "EUR")
+    assert kw["qty"] == "3"
+    assert kw["mass"] == "600g/3"
+    assert kw["price"] == "EUR:0.89/pcs"
+
+
+def test_kwargs_measured_total_false_still_divides_packages():
+    item = {"category": "wafer", "qty": 2, "mass": "110g", "price": 0.35, "measured_total": False}
+    assert staging_item_to_kwargs(item, "EUR")["mass"] == "55g"
+
+
+@pytest.mark.parametrize("value", ["false", "true", "yes", 1, 0])
+def test_kwargs_measured_total_must_be_a_real_bool(value):
+    # YAML `measured_total: "false"` is a non-empty string; read by truthiness it
+    # would silently mean true.  Anything but a bool (or absent) is refused.
+    item = {"category": "avocado", "qty": 3, "mass": "600g", "price": 0.89, "measured_total": value}
+    with pytest.raises(ValueError, match="measured_total"):
+        staging_item_to_kwargs(item, "EUR")

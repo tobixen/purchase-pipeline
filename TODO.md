@@ -296,11 +296,3 @@ Found reviewing tingbok's data auto-commits of 2026-11-16..19:
   `{date: null, shop: null, unit: "6", price: 2.45}`, duplicating a
   dated observation.  Reject non-unit `unit` values and skip prices
   already recorded.
-
-## Per-piece-priced produce weighed at home becomes a fake per-unit mass
-
-`staging-to-inventory` decides "weighed" from `price_unit` alone, so 3
-avocados at EUR/pcs with a measured `mass: 600g` are written `qty:3
-mass:200g` — a per-unit size nobody measured.  The divisor form
-(`600g/3`) is the honest one here.  Needs an explicit staging flag
-(`measured_total: true`) or a produce-category check, plus a test.

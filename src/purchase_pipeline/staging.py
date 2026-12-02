@@ -74,6 +74,15 @@ A ``barcode_conflict`` entry deliberately carries no ``ean``: its candidates all
 have valid check digits and a human must pick. See
 :mod:`purchase_pipeline.photo_match`.
 
+Per-item ``mass`` / ``volume`` are the **total** for the line. With a piece
+count, ``staging-to-inventory`` divides a packaged multi-buy out to the per-unit
+size (2 × 200 ml → ``volume:200ml``) but keeps non-uniform produce as
+``<total>/<count>`` (3 peppers, 543 g → ``mass:543g/3``). It recognises produce
+by a weight/volume ``price_unit``; produce priced per piece and weighed at home
+must say so with ``measured_total: true``, or 3 avocados weighing 600 g become a
+200 g avocado nobody measured. The flag must be a YAML boolean; a string such
+as ``"false"`` is refused rather than read as true.
+
 Per-item routing flags:
 
 * ``to_tingbok`` — set ``true`` to push a price/receipt-name observation to
