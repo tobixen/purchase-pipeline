@@ -51,6 +51,7 @@ Auth: a token from ``osm-auth`` (or ``$OSM_TOKEN``).
 from __future__ import annotations
 
 import argparse
+import importlib
 import sys
 from typing import Any
 
@@ -181,6 +182,21 @@ def _api(token: str, *, api_base: str) -> Any:  # pragma: no cover - network
     return osmapi.OsmApi(api=api_base, session=session, created_by=CREATED_BY)
 
 
+def missing_publish_modules() -> list[str]:
+    """The ``publish`` extra's modules that ``--commit`` needs but cannot import.
+
+    Checked before the duplicate check rather than at upload: on 2026-08-06 a
+    missing osmapi surfaced only after an Overpass round-trip and both previews.
+    """
+    missing = []
+    for module in ("osmapi", "niquests"):
+        try:
+            importlib.import_module(module)
+        except ImportError:
+            missing.append(module)
+    return missing
+
+
 def _coord(parser: argparse.ArgumentParser, flag: str, raw: str) -> tuple[float, int]:
     try:
         return float(raw), decimal_places(raw)
@@ -227,6 +243,20 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"❌ {exc}")
         return 1
+
+    token = None
+    if args.commit:
+        if missing := missing_publish_modules():
+            them = "them" if len(missing) > 1 else "it"
+            print(
+                f"❌ --commit needs {', '.join(missing)}, which cannot be imported. Install {them} first:\n"
+                f"   pip install {' '.join(missing)}    (or: pip install 'purchase-pipeline[publish]')"
+            )
+            return 1
+        token = load_token()
+        if not token:
+            print("❌ no OSM token. Run `osm-auth --client-id YOUR_CLIENT_ID` once, or set $OSM_TOKEN.")
+            return 1
 
     poi = poi_tags_of(tags)
     print(f"## Duplicate check — {args.radius} m around {lat},{lon}\n")
@@ -298,11 +328,6 @@ def main(argv: list[str] | None = None) -> int:
     if not args.commit:
         print("\nDry run. Re-run with --commit to create it — that write is public and attributed to you.")
         return 0
-
-    token = load_token()
-    if not token:
-        print("\n❌ no OSM token. Run `osm-auth --client-id YOUR_CLIENT_ID` once, or set $OSM_TOKEN.")
-        return 1
 
     node = upload_node(lat, lon, tags, changeset=changeset, api=_api(token, api_base=args.api))
     node_id = node["id"]

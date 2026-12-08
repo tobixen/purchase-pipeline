@@ -19,15 +19,12 @@ Overpass duplicate check, OAuth token, changeset open/create/close. The user
 registered the OAuth application themselves, as this item always said they would
 have to.
 
-Two things to fix, both found by this first real run:
+Two things to fix, both found by this first real run (the first is done):
 
-* **`osmapi` is imported at the point of upload, so a missing dependency fails
-  the run at the very end** — after the duplicate check, the node preview and the
-  changeset preview have all been printed, and after an Overpass round-trip has
-  been spent. It is in the `publish` extra, which had evidently been installed
-  without it (`openfoodfacts`, `Pillow` and `niquests` were all present). Import
-  it, or probe for it, before any network call: failing in the first second with
-  "pip install osmapi" is strictly better than failing in the last.
+* **DONE 2026-12-08: a missing `publish` extra now fails `--commit` before any
+  network call.** It used to surface only at upload, after the Overpass
+  round-trip and both previews. `--commit` now imports `osmapi` and `niquests`
+  up front and stops with a `pip install …` line; a dry run still needs neither.
 * **`osm-auth` cannot be driven through a non-interactive stdin.** The workflow
   guide tells the agent to hand interactive commands to the user via the `!`
   prefix, but that gives the process no tty, so `input("code: ")` dies with

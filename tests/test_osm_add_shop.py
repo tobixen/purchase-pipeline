@@ -5,6 +5,8 @@ the upload goes to a fake api object, so the guards can be exercised without the
 one thing that must never happen by accident: a write to the live map.
 """
 
+import sys
+
 import pytest
 
 from purchase_pipeline import osm_add_shop
@@ -298,13 +300,52 @@ class TestMain:
         assert "osm-resolve" in out
         assert "--pick NODE:12345" in out
 
-    def test_commit_without_a_token_refuses(self, monkeypatch, capsys):
+    def test_commit_without_a_token_refuses_before_any_network_call(self, monkeypatch, capsys):
         api = FakeApi()
+        network = []
         monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: None)
-        rc, out = self._run(monkeypatch, capsys, *self.BASE, "--commit", elements=[], api=api)
+        monkeypatch.setattr(osm_add_shop, "overpass_query", lambda *a, **k: network.append("overpass") or [])
+        monkeypatch.setattr(osm_add_shop, "has_coverage", lambda *a, **k: network.append("coverage") or True)
+        monkeypatch.setattr(osm_add_shop, "_api", lambda *a, **k: api)
+        rc = main([*self.BASE, "--commit"])
+        out = capsys.readouterr().out
         assert rc == 1
         assert "osm-auth" in out
+        assert network == []
         assert api.calls == []
+
+    @pytest.mark.parametrize("module", ["osmapi", "niquests"])
+    def test_commit_without_the_publish_extra_fails_before_any_network_call(self, monkeypatch, capsys, module):
+        """2026-08-06: osmapi was missing, and the run only found out at upload
+        time — after the Overpass round-trip and both previews had been printed."""
+        monkeypatch.setitem(sys.modules, module, None)  # makes ``import module`` raise ImportError
+        network = []
+        monkeypatch.setattr(osm_add_shop, "overpass_query", lambda *a, **k: network.append("overpass") or [])
+        monkeypatch.setattr(osm_add_shop, "has_coverage", lambda *a, **k: network.append("coverage") or True)
+        monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: "tok")
+        rc = main([*self.BASE, "--commit"])
+        out = capsys.readouterr().out
+        assert rc == 1
+        assert network == []
+        assert f"pip install {module}" in out
+        assert "Duplicate check" not in out
+
+    def test_both_missing_modules_are_named_in_one_message(self, monkeypatch, capsys):
+        monkeypatch.setitem(sys.modules, "osmapi", None)
+        monkeypatch.setitem(sys.modules, "niquests", None)
+        monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: "tok")
+        rc = main([*self.BASE, "--commit"])
+        out = capsys.readouterr().out
+        assert rc == 1
+        assert "pip install osmapi niquests" in out
+        assert "Install them first" in out
+
+    @pytest.mark.parametrize("module", ["osmapi", "niquests"])
+    def test_dry_run_does_not_need_the_publish_extra(self, monkeypatch, capsys, module):
+        monkeypatch.setitem(sys.modules, module, None)
+        rc, out = self._run(monkeypatch, capsys, *self.BASE, elements=[])
+        assert rc == 0
+        assert "Dry run" in out
 
     def test_acknowledging_the_blocker_allows_the_dry_run(self, monkeypatch, capsys):
         rc, out = self._run(monkeypatch, capsys, *self.BASE, "--not-a-duplicate-of", "NODE:14048113335")
