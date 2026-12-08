@@ -451,7 +451,15 @@ class TestCombineDuplicateLines:
         rows = combine_duplicate_lines(
             [
                 {"date": "d", "shop": "s", "receipt_name": "X", "ean": None, "unit_price": 1.0, "qty": 1, "total": 1.0},
-                {"date": "d", "shop": "s", "receipt_name": "X", "ean": None, "unit_price": 1.0, "qty": None, "total": 1.0},
+                {
+                    "date": "d",
+                    "shop": "s",
+                    "receipt_name": "X",
+                    "ean": None,
+                    "unit_price": 1.0,
+                    "qty": None,
+                    "total": 1.0,
+                },
             ]
         )
         assert len(rows) == 1
