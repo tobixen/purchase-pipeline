@@ -22,6 +22,17 @@ from purchase_pipeline.osm_add_shop import (
 )
 from purchase_pipeline.osm_resolve import OverpassError, rank_candidates
 
+
+@pytest.fixture(autouse=True)
+def _no_real_osm_token(monkeypatch):
+    """Never pick up the developer's own token: a test that needs one says so.
+
+    Without this, tests that forgot to stub ``load_token`` passed locally on the
+    saved token and failed in CI, which has none.
+    """
+    monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: None)
+
+
 LAT, LON = 42.41934022085787, 27.692148284820842
 
 # What Overpass really returns around the Sozopol fish shop (see TODO task 4).
@@ -276,8 +287,10 @@ class TestMain:
 
     def test_refusal_happens_before_any_upload(self, monkeypatch, capsys):
         api = FakeApi()
-        rc, _ = self._run(monkeypatch, capsys, *self.BASE, "--commit", api=api)
+        monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: "tok")
+        rc, out = self._run(monkeypatch, capsys, *self.BASE, "--commit", api=api)
         assert rc == 1
+        assert "NODE:14048113335" in out
         assert api.calls == []
 
     def test_dry_run_on_a_clear_site_writes_nothing(self, monkeypatch, capsys):
@@ -372,6 +385,7 @@ class TestMain:
         all — the probe asks whether it has any roads within a kilometre.
         """
         api = FakeApi()
+        monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: "tok")
         rc, out = self._run(monkeypatch, capsys, *self.BASE, "--commit", elements=[], api=api, coverage=False)
         assert rc == 1
         assert api.calls == []
@@ -394,6 +408,7 @@ class TestMain:
             raise OverpassError("HTTP 504 Gateway Timeout")
 
         monkeypatch.setattr(osm_add_shop, "has_coverage", _boom)
+        monkeypatch.setattr(osm_add_shop, "load_token", lambda **k: "tok")
         rc, out = self._run(monkeypatch, capsys, *self.BASE, "--commit", elements=[], api=api, coverage=None)
         assert rc == 1
         assert api.calls == []
