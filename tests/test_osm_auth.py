@@ -21,6 +21,13 @@ from purchase_pipeline.osm_auth import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_osm_environment(monkeypatch):
+    """A developer's exported $OSM_TOKEN or $OSM_CLIENT_ID must not leak in."""
+    monkeypatch.delenv("OSM_TOKEN", raising=False)
+    monkeypatch.delenv("OSM_CLIENT_ID", raising=False)
+
+
 class TestPkce:
     def test_challenge_is_the_sha256_of_the_verifier(self):
         verifier, challenge = pkce_pair()
@@ -158,8 +165,7 @@ class TestMain:
             main(["--client-id", "cid", "--token-path", str(path)])
         assert not path.exists()
 
-    def test_client_id_is_required(self, tmp_path, monkeypatch):
-        monkeypatch.delenv("OSM_CLIENT_ID", raising=False)
+    def test_client_id_is_required(self, tmp_path):
         with pytest.raises(SystemExit):
             main(["--token-path", str(tmp_path / "osm-token")])
 
