@@ -17,6 +17,7 @@ from purchase_pipeline.shop_import import (
     parse_price,
     receipt_date,
     select_receipt,
+    shop_resolution_warning,
 )
 
 LIDL_RECEIPT = {
@@ -411,6 +412,97 @@ class TestBuildStaging:
 
         staging = build_staging(LIDL_RECEIPT, shop="Lidl Varna", searcher=shop_strict_searcher, barcode_results=[])
         assert staging["items"][1]["ean_candidates"]  # milk still has a candidate
+
+
+class TestBranchKeyFromReceipt:
+    """`shop` should be the branch key the OSM cache is keyed by, not the chain.
+
+    Found 2026-08-05: every Lidl staging file said `shop: Lidl Varna`, which
+    names no branch, so the staging file and the ledger rows had to be
+    rewritten by hand before Open Prices could run.
+    """
+
+    def test_lidl_store_becomes_the_branch_key(self):
+        assert parse_lidl_receipt(DISCOUNTED_RECEIPT)["shop"] == "Lidl Varna ул. Битоля 1А"
+
+    def test_export_detected_by_store_details_too(self):
+        receipt = {k: v for k, v in DISCOUNTED_RECEIPT.items() if k != "id"}
+        receipt["store_details"] = {"name": receipt["store"]}
+        assert parse_lidl_receipt(receipt)["shop"] == "Lidl Varna ул. Битоля 1А"
+
+    def test_hand_typed_receipt_is_not_given_a_lidl_key(self):
+        # A transcribed receipt without `shop` but with a dashed `store` is not
+        # a Lidl export: the Lidl rule must not turn it into a Lidl branch.
+        receipt = {
+            "date": "2026-07-24",
+            "store": "Созопол – ул. Републиканска 5",
+            "total": "1,29",
+            "items": [{"name": "ХЛЯБ", "price": "1,29"}],
+        }
+        assert parse_lidl_receipt(receipt)["shop"] == "Lidl Varna"
+
+    def test_build_staging_without_shop_derives_it(self):
+        staging = build_staging(DISCOUNTED_RECEIPT, searcher=_stub_searcher, barcode_results=[])
+        assert staging["shop"] == "Lidl Varna ул. Битоля 1А"
+
+    def test_explicit_shop_still_wins(self):
+        assert parse_lidl_receipt(DISCOUNTED_RECEIPT, shop="Lidl Sozopol")["shop"] == "Lidl Sozopol"
+
+    def test_receipt_shop_key_still_wins(self):
+        receipt = {**DISCOUNTED_RECEIPT, "shop": "Lidl Burgas ул. Тест 1"}
+        assert parse_lidl_receipt(receipt)["shop"] == "Lidl Burgas ул. Тест 1"
+
+    def test_no_store_falls_back_to_the_chain_default(self):
+        receipt = {k: v for k, v in DISCOUNTED_RECEIPT.items() if k != "store"}
+        assert parse_lidl_receipt(receipt)["shop"] == "Lidl Varna"
+
+    def test_rule_comes_from_the_registry_passed_in(self):
+        # Without a branch_key rule for the chain, nothing is derived.
+        assert parse_lidl_receipt(DISCOUNTED_RECEIPT, formats={})["shop"] == "Lidl Varna"
+
+
+class TestShopResolutionWarning:
+    CACHE = {"Lidl Varna ул. Битоля 1А": {"osm_type": "WAY", "osm_id": 689369317}}
+
+    def test_resolving_shop_gives_no_warning(self):
+        assert shop_resolution_warning("Lidl Varna ул. Битоля 1А", self.CACHE) is None
+
+    def test_bare_chain_name_warns(self):
+        warning = shop_resolution_warning("Lidl Varna", self.CACHE)
+        assert warning is not None
+        assert "Lidl Varna" in warning
+        assert "openprices-publish" in warning
+
+    def test_warning_lists_candidate_keys(self):
+        warning = shop_resolution_warning("Lidl Varna", self.CACHE)
+        assert "Lidl Varna ул. Битоля 1А" in warning
+
+    def test_fallback_warns_even_when_the_cache_has_it(self):
+        # The real cache holds a bare "Lidl Varna" key, so the fallback
+        # resolves — to one branch, whichever store the trip was at.
+        cache = {**self.CACHE, "Lidl Varna": {"osm_type": "WAY", "osm_id": 235500005}}
+        warning = shop_resolution_warning("Lidl Varna", cache)
+        assert warning is not None
+        assert "branch" in warning
+
+    def test_non_branch_key_warns_even_when_cached(self):
+        cache = {"Billa": {"osm_type": "NODE", "osm_id": 1}}
+        assert shop_resolution_warning("Billa", cache) is not None
+
+    def test_hint_leaves_out_non_branch_keys(self):
+        cache = {
+            **self.CACHE,
+            "Lidl Varna": {"osm_type": "WAY", "osm_id": 235500005},
+            "Lidl": {"osm_type": "WAY", "osm_id": 1},
+        }
+        warning = shop_resolution_warning("Lidl Varna", cache)
+        hint = next(line for line in warning.splitlines() if "look related" in line)
+        assert hint.split(": ", 1)[1].split("; ") == ["Lidl Varna ул. Битоля 1А"]
+
+    def test_uncached_branch_points_at_osm_resolve(self):
+        warning = shop_resolution_warning("Billa Sozopol ул. Републиканска 5", self.CACHE)
+        assert warning is not None
+        assert "osm-resolve" in warning
 
 
 @pytest.mark.integration

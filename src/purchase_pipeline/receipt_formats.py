@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,11 @@ _FIELD_LABELS = {
     "dual_currency": "Dual-currency totals and exchange rate",
     "weighed_items": "How weighed (per-unit-of-measure) lines are marked",
 }
+
+
+#: Where a ``branch_key`` rule splits ``TOWN – BRANCH``: the first dash, en dash
+#: or hyphen, whatever the spacing around it.
+_TOWN_SEPARATOR = re.compile(r"\s*[–-]\s*")
 
 
 class AmbiguousChainError(ValueError):
@@ -100,6 +106,36 @@ def format_for(formats: dict[str, Any], shop: str) -> dict[str, Any] | None:
     return formats[hits[0]]
 
 
+def branch_key_for(fmt: dict[str, Any] | None, receipt: dict[str, Any]) -> str | None:
+    """The OSM-cache branch key for *receipt*, built by its chain's ``branch_key`` rule.
+
+    The rule names a receipt ``field`` holding ``TOWN – BRANCH`` (split at the
+    first dash or hyphen) and a ``template`` with ``{town}`` and ``{branch}`` placeholders. The town is
+    transliterated to Latin and title-cased, because that is how the cache
+    spells it (``Lidl Varna ул. Битоля 1А``); the branch part is kept exactly as
+    printed. ``None`` when the chain has no rule, the rule is malformed, the
+    field is missing, or its value does not split into two non-empty parts — a
+    key that would have to be guessed is not built.
+    """
+    rule = (fmt or {}).get("branch_key")
+    if not isinstance(rule, dict) or not isinstance(rule.get("template"), str):
+        return None
+    value = receipt.get(rule.get("field", ""))
+    if not isinstance(value, str):
+        return None
+    parts = _TOWN_SEPARATOR.split(value, maxsplit=1)
+    if len(parts) != 2:
+        return None
+    town, branch = parts[0].strip(), parts[1].strip()
+    if not town or not branch:
+        return None
+    town_latin = " ".join(word.capitalize() for word in fold_shop(town).split())
+    try:
+        return rule["template"].format(town=town_latin, branch=branch)
+    except (KeyError, IndexError, ValueError):
+        return None
+
+
 def describe_format(shop: str, fmt: dict[str, Any] | None) -> str:
     """Render a transcription checklist for *shop* (``None`` = unrecorded chain)."""
     if fmt is None:
@@ -125,6 +161,12 @@ def describe_format(shop: str, fmt: dict[str, Any] | None) -> str:
         note = fmt.get(f"{key}_note")
         if note:
             lines.append(f"      note: {note}")
+    # Not a transcription question — shop-import applies it to an imported
+    # receipt — so shown only where a chain has one.
+    if fmt.get("branch_key"):
+        lines.append(f"  Branch key built from an imported receipt: {fmt['branch_key']}")
+        if fmt.get("branch_key_note"):
+            lines.append(f"      note: {fmt['branch_key_note']}")
     if fmt.get("source"):
         lines += ["", f"  recorded from: {fmt['source']}"]
     return "\n".join(lines)

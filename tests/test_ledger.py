@@ -521,6 +521,69 @@ class TestUpsert:
         assert row_identity(raw) == row_identity(reviewed)
 
 
+# A Lidl export receipt as lidl_receipts.json carries it: `id` and
+# `store_details` mark it as the export, `store` names the branch.
+LIDL_EXPORT = {
+    "id": "030001928220260721182207",
+    "purchase_date": "2026.07.21",
+    "store": "Варна – ул. Битоля 1А",
+    "store_details": {"name": "Варна – ул. Битоля 1А", "address": "ул. Битоля 1А", "locality": "Варна"},
+    "total_price": "2,66",
+    "total_price_gross": "2,66",
+    "items": [
+        {"name": "СВЕТЛА БИРА 3,0%", "price": "1,17", "quantity": "1"},
+        {"name": "ПРЯСНО МЛЯКО 3,7%", "price": "1,49", "quantity": "1"},
+    ],
+}
+
+
+class TestLidlExportBranchKey:
+    """The raw `import-lidl` rows and the reviewed staging rows must agree on
+    `shop`, or import-staging appends every line a second time instead of
+    enriching the raw one (shop is part of the row identity)."""
+
+    def test_rows_carry_the_derived_branch_key(self):
+        assert {r["shop"] for r in lidl_receipt_to_rows(LIDL_EXPORT)} == {"Lidl Varna ул. Битоля 1А"}
+
+    def test_explicit_shop_still_wins(self):
+        assert {r["shop"] for r in lidl_receipt_to_rows(LIDL_EXPORT, shop="Lidl X 1")} == {"Lidl X 1"}
+
+    def test_import_lidl_then_import_staging_enriches_in_place(self, tmp_path):
+        import yaml
+
+        from purchase_pipeline.shop_import import build_staging, dump_yaml
+
+        receipts = tmp_path / "lidl_receipts.json"
+        receipts.write_text(json.dumps([LIDL_EXPORT], ensure_ascii=False), encoding="utf-8")
+        ledger = tmp_path / "purchases.jsonl"
+
+        def cli(*args):
+            result = subprocess.run(
+                [sys.executable, "-m", "purchase_pipeline.ledger", *args, "--ledger", str(ledger)],
+                capture_output=True,
+                text=True,
+            )
+            assert result.returncode == 0, result.stderr
+            return result.stdout
+
+        cli("import-lidl", "--receipt", str(receipts))
+        assert len(load_rows(ledger)) == 2
+
+        staging = build_staging(LIDL_EXPORT, searcher=lambda name, shop=None: [], barcode_results=[])
+        staging["items"][0].update(ean="20431877", category="food/beverages/beer")
+        staging_file = tmp_path / "shopping-2026-07-21.yaml"
+        staging_file.write_text(dump_yaml(staging), encoding="utf-8")
+        assert yaml.safe_load(staging_file.read_text(encoding="utf-8"))["shop"] == "Lidl Varna ул. Битоля 1А"
+
+        out = cli("import-staging", str(staging_file))
+        assert "0 added, 1 enriched" in out
+        rows = load_rows(ledger)
+        assert len(rows) == 2  # not duplicated
+        beer = next(r for r in rows if r["receipt_name"] == "СВЕТЛА БИРА 3,0%")
+        assert beer["ean"] == "20431877"
+        assert beer["shop"] == "Lidl Varna ул. Битоля 1А"
+
+
 class TestQuery:
     ROWS = [
         {"date": "2026-08-03", "category": "food/beverages/beer", "total": 1.17, "currency": "EUR", "shop": "Lidl"},

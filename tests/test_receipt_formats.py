@@ -13,6 +13,7 @@ import pytest
 from purchase_pipeline.receipt_formats import (
     DEFAULT_REGISTRY,
     AmbiguousChainError,
+    branch_key_for,
     describe_format,
     format_for,
     load_formats,
@@ -136,3 +137,61 @@ class TestShippedRegistry:
     def test_claims_carry_a_note_saying_where_they_came_from(self):
         for chain, fmt in load_formats(DEFAULT_REGISTRY).items():
             assert fmt.get("source"), f"{chain} states layout rules with no provenance"
+
+
+LIDL_BRANCH_RULE = {
+    "branch_key": {"field": "store", "separator": " – ", "template": "Lidl {town} {branch}"},
+}
+
+
+class TestBranchKeyFor:
+    """A chain whose receipt names its branch gets a branch key built by rule.
+
+    The key has to match the branch-keyed OSM cache exactly, so the rule is
+    the cache's spelling: chain and town in Latin, street as printed.
+    """
+
+    def test_lidl_store_field_becomes_the_cache_key(self):
+        receipt = {"store": "Варна – ул. Битоля 1А"}
+        assert branch_key_for(LIDL_BRANCH_RULE, receipt) == "Lidl Varna ул. Битоля 1А"
+
+    def test_district_after_the_dash_is_kept_verbatim(self):
+        receipt = {"store": "Варна – к.к. Св. Константин и Елена"}
+        assert branch_key_for(LIDL_BRANCH_RULE, receipt) == "Lidl Varna к.к. Св. Константин и Елена"
+
+    def test_multiword_town_is_transliterated_word_by_word(self):
+        receipt = {"store": "Велико Търново – ул. Магистрална 1"}
+        assert branch_key_for(LIDL_BRANCH_RULE, receipt) == "Lidl Veliko Tarnovo ул. Магистрална 1"
+
+    def test_no_rule_no_key(self):
+        assert branch_key_for({"multiplier_line": "unknown"}, {"store": "Варна – ул. Битоля 1А"}) is None
+        assert branch_key_for(None, {"store": "Варна – ул. Битоля 1А"}) is None
+
+    def test_missing_field_no_key(self):
+        assert branch_key_for(LIDL_BRANCH_RULE, {}) is None
+
+    def test_unsplittable_value_is_not_guessed_at(self):
+        # No separator: which part is the town is unknown, so no key at all.
+        assert branch_key_for(LIDL_BRANCH_RULE, {"store": "Варна ул. Битоля 1А"}) is None
+        assert branch_key_for(LIDL_BRANCH_RULE, {"store": "Варна – "}) is None
+
+    def test_splits_on_the_first_dash_whatever_the_spacing(self):
+        assert branch_key_for(LIDL_BRANCH_RULE, {"store": "Варна-ул. Битоля 1А"}) == "Lidl Varna ул. Битоля 1А"
+        assert branch_key_for(LIDL_BRANCH_RULE, {"store": "Варна –ул. Битоля 1А"}) == "Lidl Varna ул. Битоля 1А"
+        assert (
+            branch_key_for(LIDL_BRANCH_RULE, {"store": "Варна - к.к. Св. Константин - Елена"})
+            == "Lidl Varna к.к. Св. Константин - Елена"
+        )
+
+    def test_malformed_rule_builds_no_key(self):
+        receipt = {"store": "Варна – ул. Битоля 1А"}
+        assert branch_key_for({"branch_key": {"field": "store"}}, receipt) is None
+        assert branch_key_for({"branch_key": {"field": "store", "template": "Lidl {nope}"}}, receipt) is None
+        assert branch_key_for({"branch_key": {"template": "Lidl {town} {branch}"}}, receipt) is None
+        assert branch_key_for({"branch_key": {"field": "store", "template": 3}}, receipt) is None
+
+
+class TestShippedLidlBranchRule:
+    def test_shipped_lidl_rule_builds_the_cached_bitolya_key(self):
+        fmt = format_for(load_formats(DEFAULT_REGISTRY), "Lidl Varna")
+        assert branch_key_for(fmt, {"store": "Варна – ул. Битоля 1А"}) == "Lidl Varna ул. Битоля 1А"

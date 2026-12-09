@@ -128,10 +128,17 @@ def combine_duplicate_lines(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def lidl_receipt_to_rows(
-    receipt: dict[str, Any], shop: str = "Lidl Varna", source: str | None = None
+    receipt: dict[str, Any], shop: str | None = None, source: str | None = None
 ) -> list[dict[str, Any]]:
-    """Convert a raw Lidl receipt dict to ledger rows (EAN/inventory_id unknown)."""
+    """Convert a raw Lidl receipt dict to ledger rows (EAN/inventory_id unknown).
+
+    The shop is chosen exactly as ``shop-import`` chooses it
+    (:func:`~purchase_pipeline.shop_import.receipt_shop`): the shop is part of
+    a row's identity, so the reviewed staging import has to name the same shop
+    to enrich these rows rather than append a second copy of each line.
+    """
     staging = parse_lidl_receipt(receipt, shop=shop)
+    shop = staging["shop"]
     date = staging["session"]
     if source is None:
         source = f"lidl#{date}"
@@ -478,7 +485,13 @@ def main() -> None:  # pragma: no cover - thin CLI wiring
     p_lidl = sub.add_parser("import-lidl")
     p_lidl.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPTS)
     p_lidl.add_argument("--all", action="store_true", help="Import every receipt, not just the latest")
-    p_lidl.add_argument("--shop", default="Lidl Varna")
+    p_lidl.add_argument(
+        "--shop",
+        default=None,
+        help="Shop to book the rows under (default: as shop-import names it, the branch key built "
+        "from the export's `store`). Trips booked before 2026-12 are under 'Lidl Varna': do not "
+        "re-run --all over them, or every line is booked a second time",
+    )
     p_lidl.add_argument("--ledger", type=Path, default=default_ledger)
 
     p_dec = sub.add_parser("import-decathlon")

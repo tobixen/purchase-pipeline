@@ -85,8 +85,12 @@ consumer side, which is this project:
 
 ## Optional: derive the Billa branch key from the receipt
 
-`match_shop_osm` now requires an exact branch key, which closed the bug. Filling
-that key in automatically is still open, and is not as trivial as it looks — the
+`match_shop_osm` now requires an exact branch key, which closed the bug. For
+Lidl the key is now filled in automatically (see the DONE entry below), by a
+`branch_key` rule in `receipt-formats.json` applied to the export's `store`
+field. Billa is still open: its receipts are hand-transcribed, so the `shop`
+is whatever the transcriber typed, and there is no field to apply a rule to. And it
+is not as trivial as it looks — the
 2026-07-24 Billa receipt carries two different addresses, the company's
 registered address in the header (`СОЗОПОЛ УЛ. ИНДУСТРИАЛНА 3`) and the actual
 store address in the card-terminal footer (`УЛ. РЕПУБЛИКАНСКА 5`). OSM matches
@@ -136,19 +140,41 @@ Found 2026-10-08. Clearing an item's only tag with `--tag ""` wrote
 `… ID:x tag: EAN:…` instead of dropping the field; it was fixed by hand. The
 other fields treat an empty value as "remove". Belongs in inventory-md.
 
-## `shop-import` writes a chain name that can never resolve
+## DONE 2026-12-10: `shop-import` writes the Lidl branch key, and warns when a shop will not resolve
 
-Found 2026-08-05. `shop-import` sets `shop: Lidl Varna` from the receipt, but
-`match_shop_osm` matches the OSM cache on an **exact** branch key
-(`Lidl Varna ул. Битоля 1А`) and deliberately refuses bare chain names. So every
-Lidl staging file starts with a shop string that is guaranteed not to resolve,
-and both the staging file and the already-imported ledger rows have to be
-rewritten by hand before Open Prices can run — 44 ledger rows on this trip.
+Found 2026-08-05. `shop-import` set `shop: Lidl Varna` on every Lidl trip,
+while `match_shop_osm` wants an exact branch key (`Lidl Varna ул. Битоля 1А`),
+so the staging file and the imported ledger rows had to be rewritten by hand
+before Open Prices could run — 44 ledger rows on that trip.
 
-The receipt does carry the branch (`Лидл Варна 192 / гр. Варна, ул. "Битоля", № 1А`),
-so this overlaps with "derive the Billa branch key from the receipt" above; it is
-the same feature seen from the other end. Until then, `shop-import` could at
-least warn that the shop it wrote will not resolve against the cache.
+The export's `store` field (`Варна – ул. Битоля 1А`, also in `store_details`)
+names the branch, so the Lidl entry in `receipt-formats.json` now carries a
+`branch_key` rule, and `shop-import` builds `Lidl Varna ул. Битоля 1А` from it
+when the receipt is a Lidl export (it has an `id` or `store_details`) and
+neither the receipt nor `--shop` names a shop. `purchase-ledger import-lidl`
+names the shop the same way, so the reviewed staging import still enriches
+the raw rows instead of booking every line twice. Whatever shop it ends up
+writing, `shop-import` warns, with the related cached branch keys, when it
+will not resolve against the shop→OSM cache — and also when it names no
+branch (`Lidl Varna`, a bare chain), even if the cache holds it.
+
+Left over, for the user:
+
+* the cache still holds a bare `Lidl Varna` key (→ WAY 235500005, the
+  Варненчик store). It resolves, so a staging file saying `Lidl Varna` maps
+  every Lidl trip to that one branch — the 2026-07-24 Sozopol bug through the
+  cache. `shop-import` now warns about it, but `openprices-publish` still
+  accepts it. Delete it once no ledger row needs it.
+* Lidl renamed the Варненчик store in its export: `бул. Вл. Варненчик 257`
+  until 2026-11, `бул. Владислав Варненчик 257` since. The derived key for the
+  new spelling is not cached; `osm-resolve --save-as "Lidl Varna бул. Владислав
+  Варненчик 257" --pick WAY:235500005` would add it (shop-import warns until then).
+  `бул. Република 62` is not cached at all.
+* `purchase-ledger import-lidl` now books the derived branch key too. Trips
+  booked before this change stay under `Lidl Varna`, and the shop is part of a
+  row's identity: **do not re-run `import-lidl --all`** over them, or every line
+  is booked a second time. Rewriting the old rows' `shop` (and their staging
+  files') to the branch key would make `--all` safe again.
 
 ## DONE 2026-11-29: `shop-import --help` documents the hand-transcribed receipt format
 

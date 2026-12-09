@@ -52,6 +52,8 @@ from purchase_pipeline.photo_match import (
     build_loose_photos,
     fill_eans_from_candidates,
 )
+from purchase_pipeline.receipt_formats import DEFAULT_REGISTRY, branch_key_for, format_for, load_formats
+from purchase_pipeline.shop_osm import is_branch_key, load_cache, match_shop_osm, shop_osm_candidates
 
 try:
     import niquests as requests
@@ -67,6 +69,12 @@ except ImportError:  # pragma: no cover
     yaml = None  # type: ignore[assignment]
 
 DEFAULT_TINGBOK_URL = "https://tingbok.plann.no"
+
+#: The shop written when neither the receipt, ``--shop`` nor the Lidl export's
+#: ``branch_key`` rule names one. It is a chain plus a town, not a branch: if
+#: the cache happens to hold it as a key, it resolves to whichever branch that
+#: key was saved for, so ``shop-import`` warns about it whatever the cache says.
+DEFAULT_SHOP = "Lidl Varna"
 
 #: The Lidl receipts file, produced by ``lidl-history --fetch`` in
 #: `order-scrapers <https://github.com/tobixen/order-scrapers>`_ — see the README.
@@ -116,7 +124,7 @@ receipt input (--receipt):
 {EXAMPLE_RECEIPT_JSON}
 
     date        YYYY-MM-DD (Lidl's YYYY.MM.DD also works)
-    shop        wins over --shop
+    shop        wins over --shop; the branch key of the shop→OSM cache
     currency    default EUR
     total       the printed total; consumers refuse the staging file
                 unless the line totals sum to it
@@ -294,8 +302,78 @@ def _apply_line_money(row: dict[str, Any], raw: dict[str, Any], price: float, qt
         row["discounts"] = discounts
 
 
+def receipt_shop(receipt: dict[str, Any], shop: str | None = None, formats: dict[str, Any] | None = None) -> str:
+    """The shop to record for *receipt*.
+
+    In order: the receipt's own ``shop`` key (a hand-transcribed receipt), the
+    caller's *shop* (``--shop``), for a Lidl export the branch key built by
+    Lidl's ``branch_key`` rule in ``receipt-formats.json`` (``store``
+    ``Варна – ул. Битоля 1А`` → ``Lidl Varna ул. Битоля 1А``), and finally
+    :data:`DEFAULT_SHOP`. *formats* defaults to the shipped registry.
+
+    The rule is applied only to a receipt that is a Lidl export (see
+    :func:`is_lidl_export`): a hand-transcribed receipt with a ``store`` but no
+    ``shop`` is from an unknown chain, not a Lidl branch.
+    """
+    if receipt.get("shop"):
+        return receipt["shop"]
+    if shop:
+        return shop
+    if not is_lidl_export(receipt):
+        return DEFAULT_SHOP
+    if formats is None:
+        formats = load_formats(DEFAULT_REGISTRY)
+    return branch_key_for(format_for(formats, DEFAULT_SHOP), receipt) or DEFAULT_SHOP
+
+
+def is_lidl_export(receipt: dict[str, Any]) -> bool:
+    """Whether *receipt* came from the Lidl export, by the fields only it carries.
+
+    Every receipt in ``lidl_receipts.json`` has a receipt ``id`` and a
+    ``store_details`` block; neither is a key of the hand-transcribed format.
+    """
+    return bool(receipt.get("id") or receipt.get("store_details"))
+
+
+def shop_resolution_warning(shop: str, cache: dict[str, Any]) -> str | None:
+    """A warning when *shop* will not resolve against the OSM cache, else ``None``.
+
+    ``openprices-publish`` resolves the staging ``shop`` with
+    :func:`~purchase_pipeline.shop_osm.match_shop_osm`, an exact branch-key
+    match; a shop that misses there has to be rewritten in the staging file
+    (and in any ledger rows already imported) before prices can be published.
+
+    A shop that names no branch — not a branch key, or :data:`DEFAULT_SHOP` —
+    is warned about even when the cache holds it: such a key resolves to
+    whichever branch it was saved for, not to the one the trip was at.
+    """
+    if not _names_no_branch(shop):
+        if match_shop_osm(cache, shop) is not None:
+            return None
+        problem = "does not resolve against the shop→OSM cache, so openprices-publish will not find it"
+    else:
+        problem = "names a chain, not a branch, so openprices-publish cannot place it in the right store"
+    lines = [
+        f"⚠️  shop {shop!r} {problem}. Set `shop:` in the staging file to the branch key "
+        "before importing it into the ledger."
+    ]
+    candidates = [key for key in shop_osm_candidates(cache, shop) if not _names_no_branch(key)]
+    if candidates:
+        lines.append("   Cached keys that look related: " + "; ".join(sorted(candidates)))
+    else:
+        lines.append("   No cached key looks related; find the branch with osm-resolve and --save-as it.")
+    return "\n".join(lines)
+
+
+def _names_no_branch(shop: str) -> bool:
+    return not is_branch_key(shop) or shop.strip().casefold() == DEFAULT_SHOP.casefold()
+
+
 def parse_lidl_receipt(
-    receipt: dict[str, Any], shop: str = "Lidl Varna", source: str = "lidl_receipts.json"
+    receipt: dict[str, Any],
+    shop: str | None = None,
+    source: str = "lidl_receipts.json",
+    formats: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Parse a receipt dict into a staging structure (no candidates).
 
@@ -304,7 +382,8 @@ def parse_lidl_receipt(
     ``net_total``/``discounts``) and a hand-transcribed receipt (``date``/``shop``/
     ``currency``/``total``, item rows with explicit ``unit``, ``unit_price`` and
     ``price`` = the printed line total).  Header keys present in the receipt win
-    over the ``shop``/``source`` arguments.
+    over the ``shop``/``source`` arguments; without either, the shop is derived
+    from the receipt (see :func:`receipt_shop`).
 
     Money is booked **net** (what the card was charged). ``receipt_total`` is the
     net total; ``receipt_total_gross`` and ``receipt_discount_total`` surface the
@@ -342,7 +421,7 @@ def parse_lidl_receipt(
 
     return {
         "session": receipt_date(receipt),
-        "shop": receipt.get("shop") or shop,
+        "shop": receipt_shop(receipt, shop, formats),
         "store": receipt.get("store"),
         "currency": receipt.get("currency", "EUR"),
         "receipt_total": net,
@@ -379,7 +458,7 @@ def _tingbok_searcher(base_url: str = DEFAULT_TINGBOK_URL) -> Searcher:
 def build_staging(
     receipt: dict[str, Any],
     *,
-    shop: str = "Lidl Varna",
+    shop: str | None = None,
     source: str = "lidl_receipts.json",
     searcher: Searcher,
     barcode_results: list[dict[str, Any]] | None = None,
@@ -437,7 +516,14 @@ def main() -> None:  # pragma: no cover - thin CLI wiring
     parser.add_argument("--receipt-id", default=None, help="Import the receipt with this id instead of the newest")
     parser.add_argument("--date", default=None, help="Import the receipt purchased on this date (YYYY-MM-DD)")
     parser.add_argument("--barcodes-json", type=Path, default=None, help="JSON output from extract_barcodes.py --json")
-    parser.add_argument("--shop", default="Lidl Varna", help="Shop name recorded in the staging file")
+    parser.add_argument(
+        "--shop",
+        default=None,
+        help="Shop name recorded in the staging file, when the receipt has no `shop` key "
+        "(default: for a Lidl export, the branch key built from its `store` by the rule in "
+        f"receipt-formats.json, else {DEFAULT_SHOP!r}). It should be a key of the shop→OSM cache; "
+        "shop-import warns when it is not",
+    )
     parser.add_argument("--tingbok-url", default=DEFAULT_TINGBOK_URL)
     parser.add_argument("--no-tingbok", action="store_true", help="Skip tingbok candidate lookup")
     parser.add_argument("--out", type=Path, default=None, help="Staging file to write (default: stdout)")
@@ -460,6 +546,9 @@ def main() -> None:  # pragma: no cover - thin CLI wiring
     )
 
     text = dump_yaml(staging)
+    warning = shop_resolution_warning(staging["shop"], load_cache())
+    if warning:
+        print(warning, file=sys.stderr)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text, encoding="utf-8")

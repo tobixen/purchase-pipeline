@@ -11,7 +11,13 @@
     "",
     "Fields: branch_address (header|footer), multiplier_line (precedes|follows|unknown),",
     "discounts, deposits, dual_currency, weighed_items. Each may be paired with a",
-    "'<field>_note' — note the exact field name, or the note is silently not rendered."
+    "'<field>_note' — note the exact field name, or the note is silently not rendered.",
+    "",
+    "branch_key is not a checklist item but a rule shop-import applies to an imported",
+    "receipt JSON: {field, template}. The receipt's FIELD must read TOWN – BRANCH (split",
+    "at the first dash or hyphen); the template's {town} is filled with TOWN in Latin,",
+    "title-cased, and {branch} with BRANCH as printed, giving the shop→OSM cache key. A value that",
+    "does not split builds no key."
   ],
 
   "Billa": {
@@ -45,6 +51,8 @@
   },
 
   "Lidl": {
+    "branch_key": {"field": "store", "template": "Lidl {town} {branch}"},
+    "branch_key_note": "The export's `store` is `Варна – ул. Битоля 1А` (en dash); the shop→OSM cache key is `Lidl Varna ул. Битоля 1А`. Lidl has spelled the same store two ways (`бул. Вл. Варненчик 257` and, from 2026-11, `бул. Владислав Варненчик 257`), so a derived key can still miss the cache; shop-import warns when it does.",
     "multiplier_line": "unknown",
     "multiplier_line_note": "Never transcribed from a photo — Lidl trips are imported from the lidl_receipts.json export, which carries one object per line item with explicit quantity, so there is no multiplier line to misread. The printed receipt's layout is genuinely unrecorded; read it before adding one here.",
     "discounts": {

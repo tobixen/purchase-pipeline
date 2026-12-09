@@ -97,6 +97,12 @@ shop-import --receipt RECEIPT.json --barcodes-json barcodes.json \
     --out $INVENTORY_DIR/staging/shopping-YYYY-MM-DD.yaml
 ```
 
+`shop` in the staging file must be a branch key of the shop→OSM cache, or
+`openprices-publish` cannot place the prices. For Lidl, `shop-import` builds it
+from the export's `store` field (`Lidl Varna ул. Битоля 1А`); for a
+hand-transcribed receipt, write the branch key as its `shop`. If `shop-import`
+warns that the shop does not resolve, fix `shop:` before the ledger stage.
+
 **One staging file per shop visit** (canonical flat single-shop schema —
 `session, shop, currency, items[]`; no multi-shop `shops:` wrapper). If a day
 has more than one visit, suffix the file with the shop, e.g.
