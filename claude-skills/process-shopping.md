@@ -310,7 +310,12 @@ driver runs*; run them individually only to debug.
    error; `--no-bb-check` to override for fresh produce), and category resolution
    (`--strict` to fail on unresolved). `add_to_inventory: false` rows are skipped;
    rows whose `inventory_id` already exists are reported as `exists` and skipped,
-   so re-running is safe. Missing `location` defaults to `floating`. So the review
+   so re-running is safe. After writing, `--commit` checks that every ID it wrote
+   is still in `inventory.md`; if another session rewrote the file meanwhile and
+   the lines are gone, it names them and fails (so `purchase-pipeline` leaves the
+   stage pending). A re-run writes them again, but also writes once more, under new
+   IDs, every surviving row that has no `inventory_id` in the staging file — the
+   error names those rows; set their `inventory_id` or drop them first. Missing `location` defaults to `floating`. So the review
    step (Stage 2) must fill `location`, `category`, `bb` and a unique
    `inventory_id` per row — there is nothing left to edit by hand here.
    This is `inventory-md add` applied per row. The item-line format, the field

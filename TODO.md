@@ -164,12 +164,14 @@ lines that did match; when none match, the run says "Nothing to publish (no EAN
 rows …)", which points at the ledger rather than the typo. Report every `--only`
 code that matched no row and exit non-zero.
 
-## The inventory stage does not verify its writes survived
+## DONE 2026-12-09: the inventory stage verifies its writes survived
 
 Found 2026-09-24. A parallel session rebuilt the Oslo house inventory's `inventory.md`
 between the pipeline's write and the commit, and the new item lines vanished
-without a word. Before marking the stage
-done, check that every `inventory_id` it wrote is still present.
+without a word. `staging-to-inventory --commit` now re-parses the file after
+writing and exits 1, naming every missing `ID:`, so `purchase-pipeline` leaves
+the stage pending. This only narrows the window: a rewrite after the stage
+finished but before the commit still goes unnoticed.
 
 ## `osm-resolve` is useless while Overpass is down
 

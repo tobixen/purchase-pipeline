@@ -12,7 +12,7 @@ can't be pre-approved, so chaining is what forces the approval prompts.
 Stages driven (in order)::
 
     ledger     ledger.py import-staging STAGING            (idempotent upsert)
-    inventory  inventory_import.py STAGING --commit         (skips existing IDs)
+    inventory  inventory_import.py STAGING --commit         (skips existing IDs; fails if a written ID vanished)
     tingbok    tingbok_push.py STAGING --commit             (merge PUT; skipped if to_tingbok all false)
     validate   inventory-md parse + check_quality.py        (always, not status-tracked)
 

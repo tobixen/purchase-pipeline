@@ -24,6 +24,14 @@ Each item is routed by its ``location`` (→ container ID); rows with no
 keeping location-less items in the ``ID:floating`` section).  Re-running is safe:
 rows whose ``inventory_id`` already exists are reported as ``exists`` and skipped
 rather than failing on a duplicate ID.
+
+After a ``--commit`` run the file is parsed once more, and every ID the run
+wrote (or found already present) must still be there; if another process
+rewrote ``inventory.md`` in the meantime and the lines are gone, the command
+names them and exits 1, so ``purchase-pipeline`` does not mark the stage done.
+Re-running then writes the lost lines again — but also, under new IDs, every
+surviving row whose ID was generated because the staging file has no
+``inventory_id`` for it; the error names those rows so they can be fixed first.
 """
 
 from __future__ import annotations
@@ -221,11 +229,69 @@ def import_staging(
     return results
 
 
+def missing_ids(md_path: Path, results: list[tuple[dict[str, Any], str, Any]]) -> list[str]:
+    """IDs this run wrote or found present that ``md_path`` no longer contains.
+
+    Covers rows that were actually written (``add`` with ``written`` set) and
+    rows skipped as ``exists``; dry-run rows, skips and errored rows wrote
+    nothing and are not checked.  Order follows *results*.  Guards against a
+    parallel rewrite of ``inventory.md`` silently dropping the new lines during
+    this stage's run (seen 2026-09-24; a rewrite after the stage finished is
+    not caught).
+    """
+    expected: list[str] = []
+    for _item, action, detail in results:
+        if action == "exists":
+            item_id = detail
+        elif action == "add" and detail.written and detail.item_id:
+            item_id = detail.item_id
+        else:
+            continue
+        if item_id not in expected:
+            expected.append(item_id)
+    if not expected:
+        return []
+    present = additem.collect_existing_ids(parse_inventory(md_path))
+    return [i for i in expected if i not in present]
+
+
+def _row_label(item: dict[str, Any]) -> str:
+    return item.get("name") or item.get("receipt_name") or item.get("category") or "?"
+
+
+def _lost_lines_message(md_path: Path, results: list[tuple[dict[str, Any], str, Any]], lost: list[str]) -> str:
+    """The error for lines lost to a rewrite, with what a re-run would do.
+
+    A re-run writes the lost rows again, but it also writes once more, under a
+    freshly generated ID, every surviving row whose ID was generated rather than
+    taken from the staging file's ``inventory_id``; those are named so the user
+    can deal with them first.
+    """
+    labels: dict[str, str] = {}
+    regenerated: list[str] = []
+    for item, action, detail in results:
+        if action == "exists":
+            labels.setdefault(detail, _row_label(item))
+        elif action == "add" and detail.written and detail.item_id:
+            labels.setdefault(detail.item_id, _row_label(item))
+            if not item.get("inventory_id") and detail.item_id not in lost:
+                regenerated.append(f"ID:{detail.item_id} ({_row_label(item)})")
+    missing = ", ".join(f"ID:{i} ({labels.get(i, '?')})" for i in lost)
+    msg = f"❌ {len(lost)} item line(s) are no longer in {md_path} — was it rewritten meanwhile? Missing: {missing}."
+    if not regenerated:
+        return msg + " Re-run to write them again."
+    return (
+        msg + " A re-run writes again, under new IDs, every surviving row without an inventory_id in the"
+        f" staging file: {', '.join(regenerated)}. Before re-running, set those rows' inventory_id to the"
+        " ID above or remove them from the staging file."
+    )
+
+
 def _print_report(results: list[tuple[dict[str, Any], str, Any]], commit: bool) -> int:
     """Print a per-row report; return process exit code (1 if any row errored)."""
     added = skipped = existed = errored = 0
     for item, action, detail in results:
-        label = item.get("name") or item.get("receipt_name") or item.get("category") or "?"
+        label = _row_label(item)
         if action == "skip":
             skipped += 1
             print(f"  · skip   {label} ({detail})")
@@ -250,7 +316,7 @@ def _print_report(results: list[tuple[dict[str, Any], str, Any]], commit: bool) 
     return 1 if errored else 0
 
 
-def main() -> int:  # pragma: no cover - thin CLI wiring
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("staging", type=Path, help="reviewed shopping staging YAML")
     ap.add_argument(
@@ -263,7 +329,7 @@ def main() -> int:  # pragma: no cover - thin CLI wiring
     ap.add_argument("--strict", action="store_true", help="treat unresolved categories as errors")
     ap.add_argument("--lang", default=None, help="vocabulary language (default: en)")
     ap.add_argument("--default-container", default="floating", help="container for rows without a location")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if args.inventory is None:
         args.inventory = inventory_for(args.staging)
 
@@ -289,7 +355,13 @@ def main() -> int:  # pragma: no cover - thin CLI wiring
         print(f"❌ {e}", file=sys.stderr)
         return 2
 
-    return _print_report(results, args.commit)
+    rc = _print_report(results, args.commit)
+    if args.commit:
+        lost = missing_ids(args.inventory, results)
+        if lost:
+            print(_lost_lines_message(args.inventory, results, lost), file=sys.stderr)
+            return 1
+    return rc
 
 
 if __name__ == "__main__":
