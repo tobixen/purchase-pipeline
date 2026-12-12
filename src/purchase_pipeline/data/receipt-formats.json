@@ -50,6 +50,16 @@
     "source": "IMG_20261008_161425.jpg (Kaufland Varna-Troshevo 2026-10-08)"
   },
 
+  "LZ Yahten magazin": {
+    "branch_address": "header",
+    "branch_address_note": "A single chandlery, \"ЛЗ ЯХТЕН МАГАЗИН\" ЕООД. The second header line `ВАРНА МОРСКА ГАРА УЛ.\"ВЪЛНОЛОМНА\"` is the shop's own address (the ledger key is `LZ Yahten magazin Varna Морска гара ул. Вълнолома`); `ВАРНА \"МОРСКА ГАРА\"` repeats it below the ЕИК.",
+    "multiplier_line": "precedes",
+    "multiplier_line_note": "The `#N бр по UNIT_PRICE` line is printed ABOVE its item. The item line itself ends in `1 x LINE_TOTAL`, where `1 x` is NOT the quantity, and the line total is repeated on the next line with the VAT letter (`1.21 Б`). Item lines start with the shop's article number, which for Osculati goods is the Osculati code without dots (3321218 = 33.212.18). The printed unit price is rounded and the line total is what was charged: on 2026-11-17, `#5 бр по 0.24` gives a 1.21 line and `#5 бр по 0.19` a 0.96 line. A whole-number price can print without decimals (`#1 бр по 19`, 2026-08-04).",
+    "discounts_note": "No discount lines on either receipt read.",
+    "dual_currency": "`ОБЩА СУМА ЕВРО` is the total; the 2026-08-04 receipt also printed `ОБЩА СУМА В ЛЕВА` 234.11 and `ОБМ. КУРС 1 ЕВРО = 1.95583 ЛВ`, the 2026-11-17 one EUR only",
+    "source": "IMG_20260804_110847.jpg (2026-08-04) and IMG_20261117_123352.jpg (2026-11-17), LZ Yahten magazin Varna Морска гара"
+  },
+
   "Lidl": {
     "branch_key": {"field": "store", "template": "Lidl {town} {branch}"},
     "branch_key_note": "The export's `store` is `Варна – ул. Битоля 1А` (en dash); the shop→OSM cache key is `Lidl Varna ул. Битоля 1А`. Lidl has spelled the same store two ways (`бул. Вл. Варненчик 257` and, from 2026-11, `бул. Владислав Варненчик 257`), so a derived key can still miss the cache; shop-import warns when it does.",

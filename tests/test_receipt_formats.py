@@ -124,6 +124,16 @@ class TestShippedRegistry:
         assert kaufland["branch_address"] == "header"
         assert "IMG_20261008_161425.jpg" in kaufland["source"]
 
+    def test_lz_yahten_records_the_2026_11_17_findings(self):
+        formats = load_formats(DEFAULT_REGISTRY)
+        # The ledger's branch key and the receipt's own Cyrillic name both resolve.
+        lz = format_for(formats, "LZ Yahten magazin Varna Морска гара ул. Вълнолома")
+        assert lz is not None
+        assert format_for(formats, "ЛЗ Яхтен Магазин") is lz
+        # `#5 бр по 0.24` sits above `1418632 КАБЕЛНА ОБУВКА ... 1 x 1.21`.
+        assert lz["multiplier_line"] == "precedes"
+        assert "IMG_20261117_123352.jpg" in lz["source"]
+
     def test_a_cyrillic_shop_name_finds_its_chain(self):
         # Shop names are written in either script ("Кауфланд Варна-Одесос").
         assert format_for(load_formats(DEFAULT_REGISTRY), "Кауфланд Варна-Трошево") is not None
