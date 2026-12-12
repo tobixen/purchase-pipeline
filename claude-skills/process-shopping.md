@@ -119,6 +119,13 @@ are appended and stamped, and a trip already on disk is reported but not
 overwritten (`--update-all` takes the fetched copy). If it fails, the session
 cookies are usually stale — log in to Lidl+ in the browser and run it again.
 
+**SVB24 orders** (order-scrapers' `svb24-history`): `unit_price` and `amount`
+**include VAT**, so use them as they are for the ledger, the inventory and
+refunds; never add VAT on top. The positions, shipping included, sum to
+`invoice.total` (gross), while `invoice.subtotal` is the **net** amount. If a net
+line price is needed, and only one rate in `invoice.vat` has a non-zero amount,
+it is `amount * invoice.subtotal / invoice.total`; the rate varies between orders.
+
 **Transcribing from a photo is the one place a human reads numbers off an image,
 so it is the one place a wrong reading gets in.** Run `receipt-formats "SHOP"`
 first: it prints what is known about that chain's layout — which address line
