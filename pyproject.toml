@@ -92,6 +92,8 @@ packages = ["src/purchase_pipeline"]
 [tool.ruff]
 line-length = 120
 target-version = "py310"
+# CI checks inventory-md out here to install it; that project lints itself.
+extend-exclude = [".inventory-md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "PT"]
