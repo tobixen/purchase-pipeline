@@ -365,6 +365,13 @@ driver runs*; run them individually only to debug.
    The ledger is committed in its own repo. (Personal workflows may add extra
    steps here — see the personal skill.)
 
+   Commit **only your own changes**. The inventory, the ledger and a diary are
+   often edited by the user, or by another session, while this one runs; a
+   whole-file commit sweeps their uncommitted lines into a commit whose message
+   says nothing about them. Check `git diff` for hunks you didn't write before
+   committing, and if there are any, commit just your hunks (e.g. apply your
+   edit to the `HEAD` version, commit that, then put the working copy back).
+
 ## Stage 4 — contribute upstream (optional, gated)
 
 **Missing OFF products** (EANs that don't resolve in OFF) — create them from a
