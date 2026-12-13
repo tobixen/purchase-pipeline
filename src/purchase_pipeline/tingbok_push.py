@@ -67,6 +67,8 @@ try:
 except ImportError:
     import requests
 
+from inventory_md.parser import split_note
+
 from purchase_pipeline.staging import require_flat
 
 DEFAULT_TINGBOK = "https://tingbok.plann.no"
@@ -212,6 +214,8 @@ def build_payload(
                 "unit": item.get("unit", "pcs"),
             }
         ]
+    # What follows " -- " is a note on one's own copy, not for publishing.
+    name = split_note(item.get("name") or "")[0]
     # Explicit overrides always win.
     if item.get("tingbok_name"):
         payload["name"] = item["tingbok_name"]
@@ -220,8 +224,8 @@ def build_payload(
     if item.get("tingbok_quantity"):
         payload["quantity"] = item["tingbok_quantity"]
     # Fill name from plain `name` only when tingbok has none yet.
-    if fill_missing and "name" not in payload and not current.get("name") and item.get("name"):
-        payload["name"] = item["name"]
+    if fill_missing and "name" not in payload and not current.get("name") and name:
+        payload["name"] = name
     # tingbok requires at least one of name/categories on every PUT. If we have
     # neither yet, preserve what tingbok already holds (echo it back, so the
     # price/receipt-name merge doesn't wipe it); fall back to the staging item.
@@ -230,8 +234,8 @@ def build_payload(
             payload["name"] = current["name"]
         elif current.get("categories"):
             payload["categories"] = current["categories"]
-        elif item.get("name"):
-            payload["name"] = item["name"]
+        elif name:
+            payload["name"] = name
         elif item.get("category"):
             payload["categories"] = [item["category"]]
     return payload

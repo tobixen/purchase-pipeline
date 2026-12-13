@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import niquests as requests
+from inventory_md.parser import split_note
 
 from purchase_pipeline.shop_osm import load_cache, match_shop_osm, parse_osm_spec, save_entry, shop_osm_candidates
 from purchase_pipeline.tingbok_push import off_code
@@ -77,8 +78,9 @@ def build_price(row: dict[str, Any], *, proof_id: int, osm_type: str, osm_id: in
         "location_osm_id": osm_id,
         "location_osm_type": osm_type,
     }
-    if row.get("name"):
-        payload["product_name"] = row["name"]
+    # What follows " -- " is a note on one's own copy, not for publishing.
+    if name := split_note(row.get("name") or "")[0]:
+        payload["product_name"] = name
     pwd = row.get("price_without_discount")
     if pwd is not None and float(pwd) > float(row["unit_price"]):
         payload["price_is_discounted"] = True

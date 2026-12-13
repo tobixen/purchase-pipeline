@@ -7,6 +7,8 @@ no price, so the payload must not carry empty ``receipt_names``/``prices`` rows.
 
 import datetime
 
+import pytest
+
 from purchase_pipeline import tingbok_push
 
 
@@ -122,3 +124,22 @@ def test_off_code_leaves_bare_codes_alone() -> None:
 def test_off_code_leaves_hyphenated_numbers_alone() -> None:
     """Only a chain-slug prefix is stripped, never part of a hyphenated number."""
     assert tingbok_push.off_code("978-3-16-148410-0") == "978-3-16-148410-0"
+
+
+@pytest.mark.parametrize(("fill_missing", "current"), [(True, {"categories": ["rope"]}), (False, {})])
+def test_the_note_in_a_name_is_not_published(fill_missing, current) -> None:
+    """inventory-md reads what follows `` -- `` as a note on one's own copy."""
+    item = {"ean": "1", "name": "Seastar 12 mm -- left by a guest", "price": 1}
+    payload = tingbok_push.build_payload(
+        item, shop="Lidl", date="2026-06-13", currency="EUR", current=current, fill_missing=fill_missing
+    )
+    assert payload["name"] == "Seastar 12 mm"
+
+
+def test_a_name_that_is_only_a_note_is_no_name() -> None:
+    item = {"ean": "1", "name": "-- left by a guest", "category": "rope"}
+    payload = tingbok_push.build_payload(
+        item, shop="Lidl", date="2026-06-13", currency="EUR", current={}, fill_missing=True
+    )
+    assert "name" not in payload
+    assert payload["categories"] == ["rope"]

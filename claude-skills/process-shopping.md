@@ -176,6 +176,16 @@ importer scaffolds `to_tingbok: null` as a deliberate reminder — leave no item
 at `null` before committing. This is the checkpoint to fix mistakes **before**
 anything irreversible. Re-running stage 1 is safe (idempotent ledger; staging is yours).
 
+**`name` is the product's name, and it is published**: to tingbok wherever that
+has no name for the EAN, and to Open Prices with every price. Write brand, product, variety and pack
+size as any buyer would see them on the pack. What is only true of this purchase
+goes in its own field (`qty`, `bb`, `price`, `location`). What is left over goes
+in `notes` if only the purchase is concerned ("2 for 1", "receipt: …"; it stays
+in the staging file), or after ` -- ` in `name` if it belongs on the inventory
+line: `name: Liros Seastar 12 mm -- for the genoa sheets`. That part is not
+published. The full list is in inventory-md's `docs/ADDING-ITEMS.md`, "The text
+is the product's name".
+
 **Categories — be specific.** Use the most specific leaf category, not a broad
 bucket (`tomatoes`, not `vegetables`/`vegetable`; `cheese/kashkaval`, not
 `cheese`; `food/eggs`, `fresh-milk`). Broad buckets are useless for the

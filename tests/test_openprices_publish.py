@@ -104,6 +104,10 @@ class TestBuildPrice:
         assert p["location_osm_type"] == "NODE"
         assert p["product_name"] == "Billa rice"
 
+    def test_the_note_in_a_name_is_not_published(self):
+        row = {**self.ROW, "name": "Billa rice -- left by a guest"}
+        assert build_price(row, proof_id=1, osm_type="NODE", osm_id=1)["product_name"] == "Billa rice"
+
     def test_no_price_per_for_product(self):
         # price_per is only for CATEGORY prices; PRODUCT (EAN) must omit it
         row = {**self.ROW, "unit": "kg"}
