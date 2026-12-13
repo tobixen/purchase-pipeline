@@ -302,22 +302,48 @@ Either convert `mass` + `price_unit` to `qty` kg / `unit: kg` (and derive
 `price_net` from the net total when a discount line is present), or refuse such
 rows, and document the choice in `staging.py`. Then repair the affected rows.
 
-## `tingbok-push` copies inventory text and totals into tingbok verbatim
+## `inventory-md parse` copies inventory text and totals into tingbok verbatim
 
-Found reviewing tingbok's data auto-commits of 2026-11-16..19:
+Found reviewing tingbok's data auto-commits of 2026-11-16..19.  Filed
+against `tingbok-push`, but checked 2026-12-13: **the leak is not here.**
+`tingbok-push` sends names from the receipt or staging file, never from an
+inventory line, and dated, shop-stamped prices. The writes below come from
+inventory-md's `inventory-md parse` EAN push
+(`parse_stages.ean_observation()` / `push_ean_observations()`,
+`vocabulary.report_ean_to_tingbok()`), which PUT an `inventory.md` line's
+name and `price:` tag as they stood and, before v0.16.0, its
+`mass:`/`volume:` too. 4335619053588 shows it in tingbok's history:
+`tingbok-push` set `Lidl фиде с яйца 200g / egg noodles`, `200g` (17cdf66,
+15:01:16); 30 s later parse overwrote the name with the inventory line's `…
+egg noodles (Lidl)` (863dbde), and next day the quantity with its `600g/3`
+(eea7f0d). `parse_price_tag()` turns `price:EUR:2.45/6` into `{unit: "6",
+shop: null}` with no date. So the fix belongs in inventory-md; the one-off
+clean-up of tingbok's `ean-db.json` must wait for it, because
+`ean_observation_needed()` re-PUTs any entry whose quantity no longer
+matches the inventory line (and the name with it). Count in the 2026-11-19
+data: 28 quantities with a `/`, 54 undated prices on 51 EANs.
 
-* **Product names carry inventory annotations.**  Parenthesised notes
-  about where an item was moved, its condition or why it was bought end
-  up in tingbok's public product names.  Strip such annotations before
-  the push (or push only the receipt/label name), then clean the
-  existing entries once.
-* **`quantity` gets the total/count form.**  tingbok's `quantity` is the
-  size of one pack, but a line like `mass:600g/3` is pushed as `600g/3`
-  (e.g. 4335619053588 went from `200g` to `600g/3`; about 25 entries are
-  in that form now).  Divide it out, or skip it for weighed produce, and
-  fix the existing entries.  4a37ab2 stops new packaged lines producing
-  the form, but not the push of what is already there.
-* **Undated prices with a pack count as `unit`.**  `lidl-20519681` got
-  `{date: null, shop: null, unit: "6", price: 2.45}`, duplicating a
-  dated observation.  Reject non-unit `unit` values and skip prices
-  already recorded.
+**Status 2026-12-13: fixed in inventory-md; the data clean-up waits.**
+
+* inventory-md (branch `fix/parse-tingbok-leak`) stops the leak.
+  Decisions, each open to overruling:
+  * **Name and quantity** only fill gaps: they are sent where tingbok has
+    none, after a fresh look, and never overwrite.  A named product with no
+    categories is then not pushed at all, as tingbok refuses such a PUT.
+  * **Price**: `parse` pushes no prices.  A `price:` tag has no date or
+    shop, and its unit may be a pack count; dated prices come from
+    `tingbok-push`.
+  * **An averaged amount** (`mass:600g/6`) is never sent: the notation is
+    only for non-uniform items such as vegetables, so on a barcoded item it
+    is probably a mistake, and `inventory-md-check-quality` flags it.  In
+    tingbok, such a quantity counts as missing.
+* tingbok (branch `fix/clean-inventory-leak`) adds
+  `scripts/clean_inventory_leak.py`, which only lists, or writes a cleaned
+  copy.  On the 2026-12-12 data it changes 119 of 626 entries: 53 names,
+  28 quantities (12 restored from before the leak, 16 removed, all marked
+  SUSPICIOUS) and 62 prices.  Check the list before applying it: the note
+  patterns miss some, so it also writes the doubtful names to a file for
+  editing.
+* Left to do: merge both branches, upgrade the inventory-md install that
+  runs `parse`, fix the inventory lines behind the SUSPICIOUS entries,
+  then run the clean-up against the live data with the service stopped.
