@@ -205,7 +205,12 @@ name, so it carries stricter guards than anything else here:
 
 Dry run by default. `osm-auth` mints the token once, requesting only `write_api`;
 registering the OAuth application is the user's act, since it names them as the
-editor.
+editor. `osm-auth --client-id ID` stores the PKCE verifier next to the token, as
+`osm-token.pending` (mode 0600), then prints the authorize URL. On a terminal it
+asks for the code right away; without one (an agent's `!` command), or on
+end-of-input at the prompt, it exits and `osm-auth --code CODE` finishes the
+exchange — as it also can after a Ctrl-C at the prompt. The pending file is
+deleted once the token is saved.
 
 ## Relationship to inventory-md
 

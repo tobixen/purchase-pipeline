@@ -19,20 +19,18 @@ Overpass duplicate check, OAuth token, changeset open/create/close. The user
 registered the OAuth application themselves, as this item always said they would
 have to.
 
-Two things to fix, both found by this first real run (the first is done):
+Two things to fix, both found by this first real run (both done):
 
 * **DONE 2026-12-08: a missing `publish` extra now fails `--commit` before any
   network call.** It used to surface only at upload, after the Overpass
   round-trip and both previews. `--commit` now imports `osmapi` and `niquests`
   up front and stops with a `pip install …` line; a dry run still needs neither.
-* **`osm-auth` cannot be driven through a non-interactive stdin.** The workflow
-  guide tells the agent to hand interactive commands to the user via the `!`
-  prefix, but that gives the process no tty, so `input("code: ")` dies with
-  `EOFError` after the authorize URL has already been printed. Piping the code in
-  is not a workaround either, because the PKCE verifier is regenerated per run and
-  the code is bound to the previous challenge. Making it resumable — persist the
-  verifier next to the printed URL, accept `--code` on a second invocation — would
-  let the whole flow be driven from a session instead of needing a second terminal.
+* **DONE 2026-12-15: `osm-auth` can be driven without a tty.** Under the `!`
+  prefix there is no terminal, so `input("code: ")` died with `EOFError` after
+  printing the URL, and a piped code could not help because the PKCE verifier was
+  regenerated per run. Now the first run stores the verifier next to the token
+  (`osm-token.pending`, 0600) and exits cleanly; `osm-auth --code CODE` completes
+  the exchange with it and deletes it.
 
 ## Superseded: `osm-add-shop --commit` has never run against the live API
 
